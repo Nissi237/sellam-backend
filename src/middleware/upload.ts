@@ -6,8 +6,21 @@ import fs from "fs";
 // Local disk storage for uploaded media (images + videos). For production this
 // would move to object storage (S3 / Cloudinary); the /media endpoint contract
 // stays the same. Files are served read-only from /uploads.
-export const UPLOAD_DIR = path.join(process.cwd(), "uploads");
-if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+//
+// On serverless (Vercel) the project directory is READ-ONLY and only /tmp is
+// writable, so we target /tmp there. Note that /tmp is per-instance and
+// ephemeral: uploads survive the request but not a cold start. Object storage
+// is the fix when uploads need to persist.
+export const UPLOAD_DIR = process.env.VERCEL
+  ? "/tmp/uploads"
+  : path.join(process.cwd(), "uploads");
+
+try {
+  if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+} catch (err) {
+  // Never crash the process at import time over a read-only FS.
+  console.warn(`upload: could not create ${UPLOAD_DIR}:`, (err as Error).message);
+}
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
