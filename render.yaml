@@ -1,0 +1,25 @@
+# Render Blueprint for the Sellam API. In Render: New + -> Blueprint -> point at
+# this repo. Secrets (DATABASE_URL, JWT_SECRET, MONETBIL_*) are set in the
+# dashboard, not here. --include=dev ensures TypeScript is available at build.
+services:
+  - type: web
+    name: sellam-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: PAYMENTS_MODE
+        value: demo
+      - key: DATABASE_SSL
+        value: "true"
+      - key: PLATFORM_COMMISSION_RATE
+        value: "0.05"
+      # Set these as secrets in the Render dashboard:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
