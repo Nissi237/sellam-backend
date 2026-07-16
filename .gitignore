@@ -1,3 +1,6 @@
 node_modules
 .env
 dist
+uploads/
+CREDENTIALS.md
+launch_check.txt
