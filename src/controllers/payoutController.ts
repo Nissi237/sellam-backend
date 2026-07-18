@@ -86,8 +86,8 @@ export async function adminPayoutSummary(req: Request, res: Response): Promise<v
   });
 }
 
-/** POST /payments/monetbil/payout-notify — Monetbil payout webhook (public). */
-export async function monetbilPayoutNotify(req: Request, res: Response): Promise<void> {
+/** POST /payments/campay/payout-notify — CamPay payout webhook (public). */
+export async function campayPayoutNotify(req: Request, res: Response): Promise<void> {
   try {
     await reconcilePayoutNotification(req.body);
   } catch (e) {

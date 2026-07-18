@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { awardPoints, pointsForOrder } from "../services/loyalty";
 import { applyRepayment } from "../services/advances";
 import { recordPayout, processPayout } from "../services/payouts";
-import { isMonetbilMode, placePayment, checkPayment } from "../services/monetbil";
+import { isLivePaymentMode, collect, getTransactionStatus } from "../services/campay";
 
 // Retail (B2C) ordering + DEMO Mobile Money escrow (FR-8/9/14/15/16/17).
 // No real MoMo/OM call yet: on checkout we simulate a successful charge and
@@ -128,7 +128,7 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
     res.status(400).json({ message: "paymentProvider must be 'MTN MoMo' or 'Orange Money'" });
     return;
   }
-  if (isMonetbilMode() && !payerMomoNumber) {
+  if (isLivePaymentMode() && !payerMomoNumber) {
     res.status(400).json({ message: "payerMomoNumber is required for Mobile Money payment" });
     return;
   }
@@ -185,7 +185,6 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
 
     const createdIds: string[] = [];
     const ussdByOrder = new Map<string, string>();
-    const notifyBase = process.env.MONETBIL_NOTIFY_BASE;
 
     for (const [sellerId, group] of bySeller) {
       let total = 0;
@@ -209,9 +208,9 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       const destLat = isDelivery ? 4.05 + 0.02 + Math.random() * 0.02 : null;
       const destLng = isDelivery ? 9.70 + 0.02 + Math.random() * 0.02 : null;
 
-      // Demo → order is confirmed immediately. Monetbil → order stays 'placed'
-      // until the Mobile Money charge is confirmed via checkPayment.
-      const orderStatus = isMonetbilMode() ? "placed" : "confirmed";
+      // Demo → order is confirmed immediately. CamPay → order stays 'placed'
+      // until the Mobile Money charge is confirmed via getTransactionStatus.
+      const orderStatus = isLivePaymentMode() ? "placed" : "confirmed";
       const orderRes = await client.query(
         `INSERT INTO orders
            (buyer_id, seller_id, type, status, total_amount, delivery_mode, delivery_address, estimated_window,
@@ -248,28 +247,27 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
         );
       }
 
-      if (isMonetbilMode()) {
-        // Real Mobile Money: ask Monetbil to prompt the payer's phone. The order
-        // stays 'placed' with a 'pending' payment until checkPayment confirms it.
-        const place = await placePayment({
+      if (isLivePaymentMode()) {
+        // Real Mobile Money: ask CamPay to prompt the payer's phone. The order
+        // stays 'placed' with a 'pending' payment until the transaction status
+        // is confirmed. CamPay's webhook URL is configured in its dashboard.
+        const charge = await collect({
           amount: total,
           phone: payerMomoNumber,
-          provider: paymentProvider,
-          paymentRef: orderId,
-          user: buyerId,
-          notifyUrl: notifyBase ? `${notifyBase}/payments/monetbil/notify` : undefined,
+          externalRef: orderId,
+          description: `SELLAM order ${orderId}`,
         });
-        if (!place.ok) {
+        if (!charge.ok) {
           await client.query("ROLLBACK");
-          res.status(502).json({ message: place.message || "payment could not be initiated" });
+          res.status(502).json({ message: charge.message || "payment could not be initiated" });
           return;
         }
         await client.query(
           `INSERT INTO payments (order_id, provider, payer_momo_number, amount, status, transaction_ref)
            VALUES ($1,$2,$3,$4,'pending',$5)`,
-          [orderId, paymentProvider, payerMomoNumber ?? null, total, place.paymentId ?? null]
+          [orderId, paymentProvider, payerMomoNumber ?? null, total, charge.reference ?? null]
         );
-        if (place.channelUssd) ussdByOrder.set(orderId, place.channelUssd);
+        if (charge.ussd) ussdByOrder.set(orderId, charge.ussd);
       } else {
         // DEMO payment: instantly "succeeds" and is held in escrow.
         await client.query(
@@ -305,11 +303,12 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
 }
 
 /**
- * Authoritatively settle a Monetbil order by calling checkPayment. On success
- * the escrow is held and the order confirmed; on failure/cancel it is cancelled
- * and stock restored. Safe to call repeatedly (idempotent on 'pending').
+ * Authoritatively settle a live (CamPay) order by re-checking the transaction
+ * status. On success the escrow is held and the order confirmed; on
+ * failure/cancel it is cancelled and stock restored. Safe to call repeatedly
+ * (idempotent on 'pending').
  */
-async function settleMonetbilOrder(orderId: string): Promise<string> {
+async function settleLiveOrder(orderId: string): Promise<string> {
   const pay = await pool.query(
     `SELECT transaction_ref, status FROM payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1`,
     [orderId]
@@ -319,7 +318,7 @@ async function settleMonetbilOrder(orderId: string): Promise<string> {
   const ref = pay.rows[0].transaction_ref;
   if (!ref) return "pending";
 
-  const { outcome } = await checkPayment(ref);
+  const { outcome } = await getTransactionStatus(ref);
   if (outcome === "success") {
     await pool.query(
       `UPDATE payments SET status = 'held_escrow', updated_at = now() WHERE order_id = $1`,
@@ -359,30 +358,30 @@ export async function verifyPayment(req: Request, res: Response): Promise<void> 
     res.status(403).json({ message: "not your order" });
     return;
   }
-  if (!isMonetbilMode()) {
+  if (!isLivePaymentMode()) {
     res.json({ status: order.status, paymentStatus: order.paymentStatus });
     return;
   }
-  await settleMonetbilOrder(order.id);
+  await settleLiveOrder(order.id);
   const fresh = await loadOrder(order.id);
   res.json({ status: fresh!.status, paymentStatus: fresh!.paymentStatus });
 }
 
 /**
- * POST /payments/monetbil/notify — Monetbil webhook. We do NOT trust its body;
- * we re-verify via checkPayment using our stored transaction ref (payment_ref
- * carries our order id).
+ * POST /payments/campay/notify — CamPay webhook. We do NOT trust its body; we
+ * re-verify via getTransactionStatus using our stored transaction ref. CamPay
+ * sends our order id back as external_reference.
  */
-export async function monetbilNotify(req: Request, res: Response): Promise<void> {
-  const orderId = req.body?.payment_ref;
+export async function campayNotify(req: Request, res: Response): Promise<void> {
+  const orderId = req.body?.external_reference;
   if (orderId) {
     try {
-      await settleMonetbilOrder(String(orderId));
+      await settleLiveOrder(String(orderId));
     } catch (e) {
-      console.error("monetbilNotify error:", e);
+      console.error("campayNotify error:", e);
     }
   }
-  res.status(200).send("ok"); // always ack so Monetbil doesn't retry endlessly
+  res.status(200).send("ok"); // always ack so CamPay doesn't retry endlessly
 }
 
 /** GET /orders?as=buyer|seller — list the caller's orders. */

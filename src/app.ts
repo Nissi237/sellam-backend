@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import { pool } from "./config/db";
+import { isLivePaymentMode } from "./services/campay";
 import { UPLOAD_DIR } from "./middleware/upload";
 import uploadRoutes from "./routes/uploadRoutes";
 import clientAuthRoutes from "./auth/client/clientAuthRoutes";
@@ -36,7 +37,7 @@ dotenv.config();
 const app = express();
 app.use(cors());
 app.use(express.json());
-app.use(express.urlencoded({ extended: true })); // Monetbil webhooks are form-encoded
+app.use(express.urlencoded({ extended: true })); // CamPay webhooks are form-encoded
 
 app.use("/auth", clientAuthRoutes);
 // Admin auth is a separate door; register BEFORE /admin so its login isn't
@@ -67,7 +68,13 @@ app.use("/uploads", express.static(UPLOAD_DIR));
 app.get("/health", async (_req, res) => {
   try {
     await pool.query("SELECT 1");
-    res.json({ status: "ok", database: "connected", realtime: process.env.VERCEL ? "polling" : "socket.io" });
+    const payments = isLivePaymentMode() ? "campay" : "demo";
+    res.json({
+      status: "ok",
+      database: "connected",
+      realtime: process.env.VERCEL ? "polling" : "socket.io",
+      payments,
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ status: "error", database: "disconnected" });

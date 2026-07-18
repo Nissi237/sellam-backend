@@ -16,6 +16,6 @@ router.post("/", createOrder);
 router.get("/", listOrders);
 router.get("/:id", getOrder);
 router.patch("/:id/status", updateOrderStatus);
-router.post("/:id/verify-payment", verifyPayment); // Monetbil status poll
+router.post("/:id/verify-payment", verifyPayment); // CamPay status poll
 
 export default router;

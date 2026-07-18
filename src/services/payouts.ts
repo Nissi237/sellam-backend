@@ -5,14 +5,14 @@
 // Two phases:
 //   recordPayout(client, order)  — runs INSIDE the delivered-order transaction;
 //                                   writes the payout intent (idempotent).
-//   processPayout(orderId)       — runs AFTER commit; performs the real Monetbil
+//   processPayout(orderId)       — runs AFTER commit; performs the real CamPay
 //                                   disbursement (or simulates it in demo mode).
 // Splitting them keeps the external network call out of the DB transaction, so a
 // payout hiccup can never roll back a completed delivery.
 
 import { randomUUID } from "crypto";
 import { pool } from "../config/db";
-import { isMonetbilMode, disburse, parsePayoutNotification } from "./monetbil";
+import { isLivePaymentMode, withdraw, parsePayoutNotification } from "./campay";
 
 interface Queryable {
   query: (text: string, params?: unknown[]) => Promise<any>;
@@ -79,7 +79,7 @@ export async function processPayout(orderId: string): Promise<void> {
   if (p.status !== "pending" || !p.momo_number) return;
 
   // Demo mode: simulate a successful payout, no real money moves.
-  if (!isMonetbilMode()) {
+  if (!isLivePaymentMode()) {
     await pool.query(
       `UPDATE seller_payouts SET status='paid', transaction_ref=$2, failure_reason=NULL, updated_at=now()
        WHERE id=$1 AND status='pending'`,
@@ -89,20 +89,17 @@ export async function processPayout(orderId: string): Promise<void> {
   }
 
   try {
-    const notifyBase = process.env.MONETBIL_NOTIFY_BASE;
-    const out = await disburse({
+    const out = await withdraw({
       amount: Number(p.amount),
       phone: p.momo_number,
-      provider: p.provider,
-      ref: orderId,
-      user: p.seller_id,
-      notifyUrl: notifyBase ? `${notifyBase}/payments/monetbil/payout-notify` : undefined,
+      externalRef: orderId,
+      description: `SELLAM payout ${orderId}`,
     });
     if (out.ok) {
       await pool.query(
         `UPDATE seller_payouts SET status='paid', transaction_ref=$2, failure_reason=NULL, updated_at=now()
          WHERE id=$1 AND status='pending'`,
-        [p.id, out.transactionId ?? out.operatorTransactionId ?? null]
+        [p.id, out.reference ?? null]
       );
     } else {
       await pool.query(
@@ -155,7 +152,7 @@ export async function retryPayout(orderId: string): Promise<string> {
 }
 
 /**
- * Reconcile a Monetbil payout notification (async confirmation). Only finalises
+ * Reconcile a CamPay payout notification (async confirmation). Only finalises
  * payouts still 'pending'; a synchronously-confirmed 'paid' is left untouched.
  */
 export async function reconcilePayoutNotification(body: unknown): Promise<void> {
