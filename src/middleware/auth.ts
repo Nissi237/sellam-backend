@@ -53,10 +53,19 @@ export async function requireAuth(
       res.status(403).json({ message: "account suspended" });
       return;
     }
-  } catch (err) {
-    console.error("requireAuth status check error:", err);
-    res.status(500).json({ message: "authentication check failed" });
-    return;
+  } catch (err: any) {
+    // If the moderation column hasn't been migrated yet (42703 undefined_column),
+    // don't lock every authenticated user out — proceed as active. Suspension
+    // enforcement starts working once `npm run db:migrate` adds users.status.
+    if (err?.code === "42703") {
+      console.warn(
+        "requireAuth: users.status column missing — run db:migrate to enable suspension checks"
+      );
+    } else {
+      console.error("requireAuth status check error:", err);
+      res.status(500).json({ message: "authentication check failed" });
+      return;
+    }
   }
 
   req.user = payload;

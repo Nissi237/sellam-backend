@@ -171,11 +171,11 @@ export async function login(req: Request, res: Response): Promise<void> {
   try {
     const lookup = phone
       ? await pool.query(
-          `SELECT id, role, full_name, phone, email, password_hash, status FROM users WHERE phone = $1`,
+          `SELECT id, role, full_name, phone, email, password_hash FROM users WHERE phone = $1`,
           [phone]
         )
       : await pool.query(
-          `SELECT id, role, full_name, phone, email, password_hash, status FROM users WHERE email = $1`,
+          `SELECT id, role, full_name, phone, email, password_hash FROM users WHERE email = $1`,
           [email]
         );
 
@@ -191,10 +191,17 @@ export async function login(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    // A suspended account cannot sign in until an admin reinstates it.
-    if (user.status === "suspended") {
-      res.status(403).json({ message: "this account has been suspended" });
-      return;
+    // A suspended account cannot sign in until an admin reinstates it. Best-effort:
+    // if users.status hasn't been migrated yet (42703), skip the check rather than
+    // block every login.
+    try {
+      const s = await pool.query(`SELECT status FROM users WHERE id = $1`, [user.id]);
+      if (s.rows[0]?.status === "suspended") {
+        res.status(403).json({ message: "this account has been suspended" });
+        return;
+      }
+    } catch (e: any) {
+      if (e?.code !== "42703") throw e;
     }
 
     if (phone) {
