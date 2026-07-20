@@ -179,7 +179,7 @@ export async function sellerDashboard(req: Request, res: Response): Promise<void
 /** GET /admin/accounts — every account with creation date and contact info. */
 export async function adminAccounts(_req: Request, res: Response): Promise<void> {
   const rows = await pool.query(
-    `SELECT u.id, u.full_name, u.role, u.email, u.phone,
+    `SELECT u.id, u.full_name, u.role, u.email, u.phone, u.status,
             to_char(u.created_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS created_at,
             COALESCE(ob.c, 0) AS orders_as_buyer,
             COALESCE(os.c, 0) AS orders_as_seller,
@@ -203,6 +203,7 @@ export async function adminAccounts(_req: Request, res: Response): Promise<void>
       role: r.role,
       email: r.email,
       phone: r.phone,
+      status: r.status ?? "active",
       createdAt: r.created_at,
       ordersAsBuyer: n(r.orders_as_buyer),
       ordersAsSeller: n(r.orders_as_seller),

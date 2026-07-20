@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { verifyToken, TokenPayload } from "../utils/jwt";
+import { pool } from "../config/db";
 
 // Augment Express's Request so `req.user` is typed everywhere once requireAuth
 // has run. This file is a module (it has imports), so `declare global` here
@@ -18,11 +19,11 @@ declare global {
  * decoded payload ({ userId, role }) to req.user. Responds 401 if the header
  * is missing/malformed or the token is invalid/expired.
  */
-export function requireAuth(
+export async function requireAuth(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith("Bearer ")) {
     res
@@ -32,12 +33,34 @@ export function requireAuth(
   }
 
   const token = header.slice("Bearer ".length).trim();
+  let payload: TokenPayload;
   try {
-    req.user = verifyToken(token);
-    next();
+    payload = verifyToken(token);
   } catch {
     res.status(401).json({ message: "invalid or expired token" });
+    return;
   }
+
+  // Enforce account moderation: a deleted account can no longer act, and a
+  // suspended one is locked out until an admin reinstates it.
+  try {
+    const r = await pool.query(`SELECT status FROM users WHERE id = $1`, [payload.userId]);
+    if (r.rowCount === 0) {
+      res.status(401).json({ message: "account no longer exists" });
+      return;
+    }
+    if (r.rows[0].status === "suspended") {
+      res.status(403).json({ message: "account suspended" });
+      return;
+    }
+  } catch (err) {
+    console.error("requireAuth status check error:", err);
+    res.status(500).json({ message: "authentication check failed" });
+    return;
+  }
+
+  req.user = payload;
+  next();
 }
 
 /**

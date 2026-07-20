@@ -9,6 +9,10 @@ import {
   resolveDuplicateImage,
   listPendingSellers,
   verifySeller,
+  getAccountActivity,
+  suspendAccount,
+  reinstateAccount,
+  deleteAccount,
 } from "./adminController";
 import { marketInsights, adminAccounts, adminProgression } from "../controllers/analyticsController";
 import { adminPayoutSummary, retrySellerPayout } from "../controllers/payoutController";
@@ -26,6 +30,12 @@ router.get("/insights", marketInsights);
 // Dashboard: all accounts + platform progression
 router.get("/accounts", adminAccounts);
 router.get("/progression", adminProgression);
+
+// Account control: activity review + suspend / reinstate / delete
+router.get("/accounts/:id/activity", getAccountActivity);
+router.post("/accounts/:id/suspend", suspendAccount);
+router.post("/accounts/:id/reinstate", reinstateAccount);
+router.delete("/accounts/:id", deleteAccount);
 
 // Review moderation (FR-39/40)
 router.get("/reviews", listFlaggedReviews);
