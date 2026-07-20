@@ -47,10 +47,12 @@ function num(v: unknown): number | null {
 /** Load a full order (items + payment + party names), authorizing the viewer. */
 async function loadOrder(orderId: string) {
   const orderRes = await pool.query(
-    `SELECT o.*, s.full_name AS seller_name, b.full_name AS buyer_name
+    `SELECT o.*, s.full_name AS seller_name, b.full_name AS buyer_name,
+            a.full_name AS agent_name
      FROM orders o
      JOIN users s ON s.id = o.seller_id
      JOIN users b ON b.id = o.buyer_id
+     LEFT JOIN users a ON a.id = o.delivery_agent_id
      WHERE o.id = $1`,
     [orderId]
   );
@@ -81,6 +83,8 @@ async function loadOrder(orderId: string) {
     deliveryMode: o.delivery_mode,
     deliveryAddress: o.delivery_address,
     estimatedWindow: o.estimated_window,
+    deliveryAgentId: o.delivery_agent_id,
+    agentName: o.agent_name ?? null,
     createdAt: o.created_at,
     paymentProvider: p ? p.provider : null,
     paymentStatus: p ? p.status : null,
@@ -523,4 +527,41 @@ export async function updateOrderStatus(
   } finally {
     client.release();
   }
+}
+
+/**
+ * POST /orders/:id/assign-agent  { agentId }
+ * Seller assigns one of their own delivery agents to their own order. Both the
+ * order and the agent must belong to the calling seller.
+ */
+export async function assignAgent(req: Request, res: Response): Promise<void> {
+  const me = req.user!.userId;
+  const { agentId } = req.body ?? {};
+  if (!agentId) {
+    res.status(400).json({ message: "agentId is required" });
+    return;
+  }
+
+  const ord = await pool.query(`SELECT seller_id FROM orders WHERE id = $1`, [req.params.id]);
+  if (ord.rowCount === 0) {
+    res.status(404).json({ message: "order not found" });
+    return;
+  }
+  if (ord.rows[0].seller_id !== me) {
+    res.status(403).json({ message: "not your order" });
+    return;
+  }
+
+  const agent = await pool.query(
+    `SELECT 1 FROM delivery_agent_profiles WHERE user_id = $1 AND owner_seller_id = $2`,
+    [agentId, me]
+  );
+  if (agent.rowCount === 0) {
+    res.status(404).json({ message: "agent not found" });
+    return;
+  }
+
+  const orderId = String(req.params.id);
+  await pool.query(`UPDATE orders SET delivery_agent_id = $1 WHERE id = $2`, [agentId, orderId]);
+  res.json({ order: await loadOrder(orderId) });
 }

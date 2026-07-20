@@ -17,6 +17,12 @@ CREATE TABLE IF NOT EXISTS delivery_agent_profiles (
   location_last_updated TIMESTAMP
 );
 
+-- Delivery agents are created and owned by a seller (no self-registration):
+-- the owning seller assigns them to their own orders.
+ALTER TABLE delivery_agent_profiles
+  ADD COLUMN IF NOT EXISTS owner_seller_id UUID REFERENCES users(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_agent_owner ON delivery_agent_profiles(owner_seller_id);
+
 -- Append-only location ping log for an order being delivered (FR-33/34/35).
 CREATE TABLE IF NOT EXISTS delivery_tracking (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

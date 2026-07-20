@@ -17,7 +17,9 @@ const REFERRAL_REWARD = 50; // points to referrer and referee (FR-21)
 // -----------------------------------------------------------------------------
 const otpStore = new Map<string, string>();
 
-const ALLOWED_ROLES = ["individual_buyer", "seller", "corporate_buyer", "delivery_agent"];
+// Delivery agents are NOT self-registered — a seller creates them (see
+// sellerController.createDeliveryAgent). Only these roles may sign up here.
+const ALLOWED_ROLES = ["individual_buyer", "seller", "corporate_buyer"];
 
 /** POST /auth/otp/request  { phone } */
 export async function requestOtp(req: Request, res: Response): Promise<void> {
@@ -42,8 +44,6 @@ export async function register(req: Request, res: Response): Promise<void> {
     marketName,
     businessName,
     businessRegNumber,
-    vehicleType,
-    coverageZone,
     referralCode,
   } = req.body ?? {};
 
@@ -116,12 +116,6 @@ export async function register(req: Request, res: Response): Promise<void> {
         `INSERT INTO corporate_profiles (user_id, business_name, business_reg_number)
          VALUES ($1, $2, $3)`,
         [user.id, businessName, businessRegNumber ?? null]
-      );
-    } else if (role === "delivery_agent") {
-      await client.query(
-        `INSERT INTO delivery_agent_profiles (user_id, vehicle_type, coverage_zone)
-         VALUES ($1, $2, $3)`,
-        [user.id, vehicleType ?? null, coverageZone ?? null]
       );
     }
 

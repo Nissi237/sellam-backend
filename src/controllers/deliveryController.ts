@@ -29,7 +29,7 @@ function etaMinutes(distKm: number): number {
   return Math.max(1, Math.ceil((distKm / 18) * 60));
 }
 
-/** GET /delivery/available — orders ready for pickup or already mine (agent). */
+/** GET /delivery/available — orders the seller has assigned to this agent. */
 export async function listAvailable(req: Request, res: Response): Promise<void> {
   const me = req.user!.userId;
   const result = await pool.query(
@@ -40,7 +40,7 @@ export async function listAvailable(req: Request, res: Response): Promise<void> 
      JOIN users s ON s.id = o.seller_id
      JOIN users b ON b.id = o.buyer_id
      WHERE o.delivery_mode = 'delivery' AND o.status = 'out_for_delivery'
-       AND (o.delivery_agent_id IS NULL OR o.delivery_agent_id = $1)
+       AND o.delivery_agent_id = $1
      ORDER BY o.created_at DESC`,
     [me]
   );

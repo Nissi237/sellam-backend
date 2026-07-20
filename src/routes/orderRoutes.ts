@@ -6,6 +6,7 @@ import {
   getOrder,
   updateOrderStatus,
   verifyPayment,
+  assignAgent,
 } from "../controllers/orderController";
 
 const router = Router();
@@ -16,6 +17,7 @@ router.post("/", createOrder);
 router.get("/", listOrders);
 router.get("/:id", getOrder);
 router.patch("/:id/status", updateOrderStatus);
+router.post("/:id/assign-agent", assignAgent); // seller assigns their own agent
 router.post("/:id/verify-payment", verifyPayment); // CamPay status poll
 
 export default router;
