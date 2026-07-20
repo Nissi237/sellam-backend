@@ -171,11 +171,11 @@ export async function login(req: Request, res: Response): Promise<void> {
   try {
     const lookup = phone
       ? await pool.query(
-          `SELECT id, role, full_name, phone, email, password_hash FROM users WHERE phone = $1`,
+          `SELECT id, role, full_name, phone, email, password_hash, status FROM users WHERE phone = $1`,
           [phone]
         )
       : await pool.query(
-          `SELECT id, role, full_name, phone, email, password_hash FROM users WHERE email = $1`,
+          `SELECT id, role, full_name, phone, email, password_hash, status FROM users WHERE email = $1`,
           [email]
         );
 
@@ -188,6 +188,12 @@ export async function login(req: Request, res: Response): Promise<void> {
     // Admins sign in through the admin portal, not the client door.
     if (user.role === "admin") {
       res.status(403).json({ message: "please sign in through the admin portal" });
+      return;
+    }
+
+    // A suspended account cannot sign in until an admin reinstates it.
+    if (user.status === "suspended") {
+      res.status(403).json({ message: "this account has been suspended" });
       return;
     }
 

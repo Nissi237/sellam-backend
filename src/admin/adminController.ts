@@ -228,3 +228,126 @@ export async function verifySeller(req: Request, res: Response): Promise<void> {
   }
   res.json({ message: `seller ${decision}` });
 }
+
+// -----------------------------------------------------------------------------
+// Account control (privacy / anti-fraud enforcement). An admin can review any
+// account's sales + transaction history, suspend or reinstate it, or delete it.
+// Personal payment details (Mobile Money numbers) are never exposed here.
+// -----------------------------------------------------------------------------
+
+const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+
+/**
+ * GET /admin/accounts/:id/activity
+ * Sales + transaction history for one account (as buyer and as seller). Amounts,
+ * dates, statuses and the payment gateway status/reference are included; the
+ * payer's Mobile Money number and wallet numbers are deliberately omitted.
+ */
+export async function getAccountActivity(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const acct = await pool.query(`SELECT id, full_name, role, status FROM users WHERE id = $1`, [id]);
+  if (acct.rowCount === 0) {
+    res.status(404).json({ message: "account not found" });
+    return;
+  }
+
+  const orders = await pool.query(
+    `SELECT o.id, o.type, o.status, o.total_amount, o.created_at,
+            CASE WHEN o.buyer_id = $1 THEN 'buyer' ELSE 'seller' END AS side,
+            bs.full_name AS buyer_name, ss.full_name AS seller_name,
+            p.provider AS payment_provider, p.status AS payment_status, p.transaction_ref
+     FROM orders o
+     JOIN users bs ON bs.id = o.buyer_id
+     JOIN users ss ON ss.id = o.seller_id
+     LEFT JOIN LATERAL (
+       SELECT provider, status, transaction_ref FROM payments
+       WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1
+     ) p ON true
+     WHERE o.buyer_id = $1 OR o.seller_id = $1
+     ORDER BY o.created_at DESC`,
+    [id]
+  );
+
+  const rows = orders.rows;
+  const asSeller = rows.filter((r) => r.side === "seller");
+  const asBuyer = rows.filter((r) => r.side === "buyer");
+  const sum = (list: any[], pred: (r: any) => boolean) =>
+    list.filter(pred).reduce((s, r) => s + num(r.total_amount), 0);
+
+  res.json({
+    account: {
+      id: acct.rows[0].id,
+      fullName: acct.rows[0].full_name,
+      role: acct.rows[0].role,
+      status: acct.rows[0].status ?? "active",
+    },
+    summary: {
+      salesTotal: sum(asSeller, (r) => r.status === "delivered"),
+      salesOrders: asSeller.length,
+      purchaseTotal: sum(asBuyer, (r) => r.status !== "cancelled"),
+      purchaseOrders: asBuyer.length,
+    },
+    transactions: rows.map((r) => ({
+      orderId: r.id,
+      side: r.side,
+      type: r.type,
+      status: r.status,
+      amount: num(r.total_amount),
+      counterparty: r.side === "seller" ? r.buyer_name : r.seller_name,
+      paymentProvider: r.payment_provider ?? null, // provider only, no number
+      paymentStatus: r.payment_status ?? null,
+      transactionRef: r.transaction_ref ?? null,
+      createdAt: r.created_at,
+    })),
+  });
+}
+
+/** POST /admin/accounts/:id/suspend { reason } — lock an account out. */
+export async function suspendAccount(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const { reason } = req.body ?? {};
+  if (id === req.user!.userId) {
+    res.status(400).json({ message: "you cannot suspend your own account" });
+    return;
+  }
+  const r = await pool.query(
+    `UPDATE users SET status = 'suspended', suspended_reason = $2, suspended_at = now()
+     WHERE id = $1 AND role <> 'admin'
+     RETURNING id`,
+    [id, reason ?? null]
+  );
+  if (r.rowCount === 0) {
+    res.status(404).json({ message: "account not found (or is an admin)" });
+    return;
+  }
+  res.json({ message: "account suspended" });
+}
+
+/** POST /admin/accounts/:id/reinstate — lift a suspension. */
+export async function reinstateAccount(req: Request, res: Response): Promise<void> {
+  const r = await pool.query(
+    `UPDATE users SET status = 'active', suspended_reason = NULL, suspended_at = NULL
+     WHERE id = $1 RETURNING id`,
+    [req.params.id]
+  );
+  if (r.rowCount === 0) {
+    res.status(404).json({ message: "account not found" });
+    return;
+  }
+  res.json({ message: "account reinstated" });
+}
+
+/** DELETE /admin/accounts/:id — remove an account (cascades its data). */
+export async function deleteAccount(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  if (id === req.user!.userId) {
+    res.status(400).json({ message: "you cannot delete your own account" });
+    return;
+  }
+  const r = await pool.query(`DELETE FROM users WHERE id = $1 AND role <> 'admin' RETURNING id`, [id]);
+  if (r.rowCount === 0) {
+    res.status(404).json({ message: "account not found (or is an admin)" });
+    return;
+  }
+  res.json({ message: "account deleted" });
+}

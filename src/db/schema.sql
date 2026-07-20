@@ -11,6 +11,13 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMP DEFAULT now()
 );
 
+-- Account moderation state (admin can suspend accounts that break the privacy /
+-- anti-fraud rules; a suspended account cannot authenticate). Idempotent.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'active'
+  CHECK (status IN ('active', 'suspended'));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_reason TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMP;
+
 CREATE TABLE IF NOT EXISTS seller_profiles (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   market_name VARCHAR(150),
