@@ -2,7 +2,6 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth";
 import {
   listAvailable,
-  claimDelivery,
   postLocation,
   markDelivered,
   getTracking,
@@ -11,9 +10,8 @@ import {
 const router = Router();
 router.use(requireAuth);
 
-// Rider-only actions (FR-27/34).
+// Rider-only actions (FR-27/34). Jobs are pre-assigned by the seller — no claim.
 router.get("/available", requireRole("delivery_agent"), listAvailable);
-router.post("/:orderId/claim", requireRole("delivery_agent"), claimDelivery);
 router.post("/:orderId/location", requireRole("delivery_agent"), postLocation);
 router.post("/:orderId/delivered", requireRole("delivery_agent"), markDelivered);
 
