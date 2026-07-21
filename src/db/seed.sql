@@ -138,3 +138,11 @@ SELECT u.id, 'Crabes frais', 'Provisions', 'kg', 4000,
   true, now() + interval '90 days'
 FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
 AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Crabes frais');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Artisanat (masques & tam-tams)', 'Textiles', 'pièce', 15000,
+  '[]'::jsonb, 10, 'A', NULL,
+  'Masques sculptés, tam-tams (djembés) et objets d''artisanat camerounais faits main.', 'Marché des Fleurs (Akwa)',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'beatrice@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Artisanat (masques & tam-tams)');
