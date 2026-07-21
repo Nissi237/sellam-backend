@@ -69,3 +69,72 @@ SELECT u.id, 'Pagne wax 6 yards', 'Textiles', 'pièce', 12000,
   'Marché Sandaga (Akwa)'
 FROM users u WHERE u.email = 'beatrice@sellam.cm'
 AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Pagne wax 6 yards');
+
+-- -----------------------------------------------------------------------------
+-- Additional catalogue products, marked sponsored so they surface in the Home
+-- "Popular products" panel. photo_url is left NULL so the app shows an on-theme
+-- market illustration keyed on the product name (see productImage.ts).
+-- -----------------------------------------------------------------------------
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Poisson frais du jour', 'Provisions', 'kg', 3000,
+  '[{"minQuantity":5,"price":2800}]'::jsonb, 30, 'A', NULL,
+  'Poisson frais pêché du jour, idéal pour le poisson braisé.', 'Marché du Poisson (Deido)',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Poisson frais du jour');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Crevettes séchées', 'Provisions', 'kg', 5000,
+  '[]'::jsonb, 15, 'A', NULL,
+  'Crevettes séchées savoureuses, parfaites pour le ndolé et les sauces.', 'Marché du Poisson (Deido)',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Crevettes séchées');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Plantains verts', 'Fruits & légumes', 'régime', 2500,
+  '[{"minQuantity":5,"price":2300}]'::jsonb, 25, 'A', NULL,
+  'Plantains verts fraîchement récoltés, idéals pour le plantain frit ou pilé.', 'Marché Mokolo',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'mama.ngozi@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Plantains verts');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Pommes de terre', 'Fruits & légumes', 'kg', 1200,
+  '[{"minQuantity":10,"price":1000}]'::jsonb, 60, 'A', NULL,
+  'Pommes de terre de l''Ouest, fermes et de belle taille.', 'Marché Congo',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'etoundi@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Pommes de terre');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Arachides décortiquées', 'Provisions', 'kg', 1500,
+  '[]'::jsonb, 40, 'A', NULL,
+  'Arachides décortiquées, pour la pâte d''arachide et les collations.', 'Marché Congo',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'etoundi@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Arachides décortiquées');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Maïs jaune', 'Provisions', 'kg', 900,
+  '[{"minQuantity":10,"price":800}]'::jsonb, 80, 'B', NULL,
+  'Maïs jaune sec, pour le pap, le corn chaff ou l''élevage.', 'Marché Central',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Maïs jaune');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Crevettes fraîches', 'Provisions', 'kg', 3500,
+  '[{"minQuantity":5,"price":3200}]'::jsonb, 20, 'A', NULL,
+  'Crevettes fraîches débarquées du jour au port de pêche.', 'Marché du Poisson (Deido)',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Crevettes fraîches');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Crabes frais', 'Provisions', 'kg', 4000,
+  '[]'::jsonb, 18, 'A', NULL,
+  'Crabes frais de mangrove, idéals pour le pepe soup et les sauces.', 'Marché du Poisson (Deido)',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Crabes frais');
