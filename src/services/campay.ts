@@ -20,6 +20,22 @@ export function isLivePaymentMode(): boolean {
   return mode === "campay" || mode === "live";
 }
 
+// CamPay's sandbox (demo.campay.net) rejects any charge above 25 XAF with
+// "This is a demo system. Maximum amount is 25.00 XAF". So that a full-price
+// order still settles through the sandbox during demos/presentations, we send
+// the sandbox the capped amount (25 XAF) while the order keeps its real total
+// in our database and UI. Against a production CamPay base URL the true amount
+// is charged unchanged.
+const CAMPAY_DEMO_MAX_XAF = 25;
+function isDemoSandbox(): boolean {
+  return /demo\.campay\.net/i.test(baseUrl());
+}
+/** Amount (XAF, rounded) actually sent to CamPay — capped on the demo sandbox. */
+export function campayChargeAmount(amount: number): number {
+  const rounded = Math.round(amount);
+  return isDemoSandbox() ? Math.min(rounded, CAMPAY_DEMO_MAX_XAF) : rounded;
+}
+
 // --- authentication ---------------------------------------------------------
 // Either a permanent access token (APP KEYS in the dashboard) OR an app
 // username/password pair from which we fetch a short-lived token via /token/.
@@ -92,7 +108,7 @@ export async function collect(params: {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({
-      amount: String(Math.round(params.amount)),
+      amount: String(campayChargeAmount(params.amount)),
       currency: "XAF",
       from: normalizePhone(params.phone),
       description: params.description || `SELLAM order ${params.externalRef}`,
@@ -155,7 +171,7 @@ export async function withdraw(params: {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({
-      amount: String(Math.round(params.amount)),
+      amount: String(campayChargeAmount(params.amount)),
       currency: "XAF",
       to: normalizePhone(params.phone),
       description: params.description || `SELLAM payout ${params.externalRef}`,
