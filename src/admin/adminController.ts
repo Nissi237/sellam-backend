@@ -153,7 +153,7 @@ export async function listDuplicateImages(_req: Request, res: Response): Promise
      JOIN users ps ON ps.id = p.seller_id
      LEFT JOIN products m ON m.id = p.image_dup_of
      LEFT JOIN users ms ON ms.id = m.seller_id
-     WHERE p.image_flag_status = 'pending'
+     WHERE p.image_flag_status IN ('pending', 'proof_required')
      ORDER BY p.created_at DESC`
   );
   res.json({
