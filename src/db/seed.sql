@@ -122,3 +122,19 @@ SELECT u.id, 'Maïs jaune', 'Provisions', 'kg', 900,
   true, now() + interval '90 days'
 FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
 AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Maïs jaune');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Crevettes fraîches', 'Provisions', 'kg', 3500,
+  '[{"minQuantity":5,"price":3200}]'::jsonb, 20, 'A', NULL,
+  'Crevettes fraîches débarquées du jour au port de pêche.', 'Marché du Poisson (Deido)',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Crevettes fraîches');
+
+INSERT INTO products (seller_id, name, category, unit, price, bulk_price_tiers, quantity_available, quality_grade, photo_url, description, market, is_sponsored, sponsored_until)
+SELECT u.id, 'Crabes frais', 'Provisions', 'kg', 4000,
+  '[]'::jsonb, 18, 'A', NULL,
+  'Crabes frais de mangrove, idéals pour le pepe soup et les sauces.', 'Marché du Poisson (Deido)',
+  true, now() + interval '90 days'
+FROM users u WHERE u.email = 'vivres.deido@sellam.cm'
+AND NOT EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.name = 'Crabes frais');
